@@ -9,6 +9,7 @@ import '../widgets/wavy_app_bar.dart';
 import '../widgets/network_image.dart';
 import '../l10n/app_strings.dart';
 import '../services/api_service.dart';
+import '../widgets/glass.dart';
 import 'checkout_screen.dart';
 import 'guest_checkout_screen.dart';
 
@@ -23,10 +24,13 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
     with SingleTickerProviderStateMixin {
   late TabController _tabs;
   int _qty = 1;
+  // Selected option when the coupon has options (variants); null otherwise.
+  CouponVariant? _variant;
 
   @override
   void initState() {
     super.initState();
+    _variant = widget.coupon.defaultVariant;
     _tabs = TabController(length: 2, vsync: this);
     _tabs.addListener(() => setState(() {}));
   }
@@ -56,7 +60,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
   }
 
   Future<void> _payNow() async {
-    final couponItem = widget.coupon.toCartItem(quantity: _qty);
+    final couponItem = widget.coupon.toCartItem(quantity: _qty, variant: _variant);
     final loggedIn = await ApiService.isLoggedIn();
     if (!mounted) return;
 
@@ -94,6 +98,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
                     products: const [],
                     hasCoupons: true,
                     guestName: data['name'],
+                    guestEmail: data['email'],
                     guestPhone: data['phone'],
                     initialAddress: data['address'],
                   ),
@@ -108,7 +113,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
 
   void _addToCart() {
     final cart = context.read<CartProvider>();
-    cart.addCoupon(widget.coupon.toCartItem(quantity: _qty));
+    cart.addCoupon(widget.coupon.toCartItem(quantity: _qty, variant: _variant));
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('Added to cart!'.tr(context)),
@@ -123,13 +128,29 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
   @override
   Widget build(BuildContext context) {
     final c = widget.coupon;
+    final v = _variant;
     final isArabic = Localizations.maybeLocaleOf(context)?.languageCode == 'ar';
-    final description = isArabic && c.descriptionAr.trim().isNotEmpty
-        ? c.descriptionAr
-        : c.description;
-    final terms = isArabic && c.termsAndConditionsAr.trim().isNotEmpty
-        ? c.termsAndConditionsAr
-        : c.termsAndConditions;
+
+    // When an option is selected its own data wins; anything it leaves empty
+    // falls back to the coupon's.
+    String pick(String ar, String en, String cAr, String cEn) {
+      final own = isArabic && ar.trim().isNotEmpty ? ar : en;
+      if (own.trim().isNotEmpty) return own;
+      return isArabic && cAr.trim().isNotEmpty ? cAr : cEn;
+    }
+    final description = v == null
+        ? (isArabic && c.descriptionAr.trim().isNotEmpty ? c.descriptionAr : c.description)
+        : pick(v.descriptionAr, v.description, c.descriptionAr, c.description);
+    final terms = v == null
+        ? (isArabic && c.termsAndConditionsAr.trim().isNotEmpty ? c.termsAndConditionsAr : c.termsAndConditions)
+        : pick(v.termsAndConditionsAr, v.termsAndConditions, c.termsAndConditionsAr, c.termsAndConditions);
+    final price = v?.price ?? c.price;
+    final originalPrice = v?.originalPrice ?? c.originalPrice;
+    final discountPercent = v?.discountPercent ?? c.discountPercent;
+    final expiresAt = v?.expiresAt ?? c.expiresAt;
+    final expiryDate = v?.expiryDate ?? c.expiryDate;
+    final qrAvailable = v?.qrAvailable ?? c.qrAvailable;
+    final outOfStock = v != null ? v.isOutOfStock : c.isOutOfStock;
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: WavyAppBar(title: 'Coupons', showBack: true),
@@ -196,33 +217,84 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
                         child: const Icon(Icons.directions,size: 35,)),
                   ]),
                   const SizedBox(height: 14),
+
+                  // ── Options (only for coupons that have them) ──
+                  if (c.hasVariants) ...[
+                    Text('Choose an option'.tr(context),
+                        style: const TextStyle(
+                            fontSize: 15, fontWeight: FontWeight.w700,
+                            color: AppColors.textDark)),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: c.variants.map((opt) {
+                        final selected = _variant?.id == opt.id;
+                        final label = isArabic && opt.nameAr.trim().isNotEmpty ? opt.nameAr : opt.name;
+                        return GestureDetector(
+                          onTap: () => setState(() {
+                            _variant = opt;
+                            _qty = 1;
+                          }),
+                          child: Opacity(
+                            opacity: opt.isOutOfStock ? 0.45 : 1,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: selected ? AppColors.primary : const Color(0xFFF5F5F5),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(
+                                    color: selected ? AppColors.primary : const Color(0xFFE5E5E5)),
+                              ),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(label,
+                                      style: TextStyle(
+                                          fontSize: 14, fontWeight: FontWeight.w700,
+                                          color: selected ? Colors.white : AppColors.textDark)),
+                                  const SizedBox(height: 2),
+                                  Text(opt.isOutOfStock ? 'Out of Stock'.tr(context) : '${opt.price} Kd',
+                                      style: TextStyle(
+                                          fontSize: 12, fontWeight: FontWeight.w600,
+                                          color: selected ? Colors.white : AppColors.textMedium)),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      }).toList(),
+                    ),
+                    const SizedBox(height: 14),
+                  ],
+
                   // Price
                   Row(children: [
-                    Text('${c.price} Kd',
+                    Text('$price Kd',
                         style: const TextStyle(
                             fontSize: 24, fontWeight: FontWeight.w800,
                             color: AppColors.textDark)),
                     const SizedBox(width: 8),
-                    Text('${c.originalPrice} Kd',
+                    Text('$originalPrice Kd',
                         style: const TextStyle(
                             fontSize: 18, color: AppColors.primary,
                             decoration: TextDecoration.lineThrough,
                             decorationColor: AppColors.primary)),
                     const SizedBox(width: 8),
-                    Text('-${c.discountPercent}%',
+                    Text('-$discountPercent%',
                         style: const TextStyle(
                             fontSize: 14, fontWeight: FontWeight.w700,
                             color: AppColors.primary)),
                   ]),
                   const SizedBox(height: 10),
                   // Countdown
-                  _CountdownRow(expiresAt: c.expiresAt),
+                  _CountdownRow(expiresAt: expiresAt),
 
 
                   const SizedBox(height: 32),
 
                   // ── Quantity picker ────────────────────────────
-                  if (!c.isOutOfStock)
+                  if (!outOfStock)
                     Container(
                       padding: const EdgeInsets.all(16),
                       decoration: BoxDecoration(
@@ -272,7 +344,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
                             _QtyBtn(
                               icon: Icons.add,
                               onTap: () {
-                                final max = CartProvider.maxQtyForStock(c.qrAvailable);
+                                final max = CartProvider.maxQtyForStock(qrAvailable);
                                 if (_qty < max) setState(() => _qty++);
                               },
                               filled: true,
@@ -280,46 +352,23 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
                           ]),
                           const SizedBox(height: 16),
                           // ── Pay Now ────────────────────────────────────
-                          InkWell(
-                            onTap: c.isOutOfStock ? null : _payNow,
-                            child: Container(
-                              width: double.infinity,
-                              height: 40,
-                              decoration: BoxDecoration(
-                                borderRadius: BorderRadius.circular(10),
-                                color: c.isOutOfStock
-                                    ? const Color(0xFFEEEEEE)
-                                    : AppColors.primary,
-                              ),
-                              child: Center(
-                                child: Text('Pay Now'.tr(context),
-                                    style: TextStyle(
-                                        fontSize: 15,
-                                        color: c.isOutOfStock
-                                            ? AppColors.textMedium
-                                            : Colors.white,
-                                        fontWeight: FontWeight.w700)),
-                              ),
-                            ),
+                          GlassButton(
+                            label: 'Pay Now'.tr(context),
+                            height: 44,
+                            borderRadius: 12,
+                            fontSize: 15,
+                            onPressed: outOfStock ? null : _payNow,
                           ),
                         ],
                       ),
                     ),
                   const SizedBox(height: 14),
-                  ElevatedButton(
-                    onPressed: c.isOutOfStock ? null : _addToCart,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: c.isOutOfStock ? const Color(0xFFCCCCCC) : AppColors.primary,
-                      disabledBackgroundColor: const Color(0xFFCCCCCC),
-                      foregroundColor: Colors.white,
-                      elevation: 0,
-                      shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12)),
-                    ),
-                    child: Text(
-                      c.isOutOfStock ? 'Out of Stock'.tr(context) : 'Add To Cart'.tr(context),
-                      style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
-                    ),
+                  GlassButton(
+                    label: outOfStock ? 'Out of Stock'.tr(context) : 'Add To Cart'.tr(context),
+                    height: 50,
+                    borderRadius: 14,
+                    filled: false,
+                    onPressed: outOfStock ? null : _addToCart,
                   ),
                   const SizedBox(height: 20),
                   // ── Tabs ──
@@ -384,7 +433,7 @@ class _CouponDetailScreenState extends State<CouponDetailScreen>
                             style: const TextStyle(fontSize: 14, color: AppColors.textMedium,
                               fontWeight: FontWeight.w700,)),
                         const SizedBox(height: 4),
-                        Text(c.expiryDate,
+                        Text(expiryDate,
                             style: const TextStyle(
                                 fontSize: 18, fontWeight: FontWeight.w700,
                                 color: AppColors.textDark)),

@@ -16,9 +16,16 @@ class GuestCheckoutScreen extends StatefulWidget {
 class _GuestCheckoutScreenState extends State<GuestCheckoutScreen> {
   final _nameFocus  = FocusNode();
   final _phoneFocus = FocusNode();
+  final _emailFocus = FocusNode();
   String _name  = '';
   String _phone = '';
+  String _email = '';
   String? _phoneError;
+  String? _emailError;
+
+  // Email is optional, but when entered it must look valid.
+  bool _isEmailValid(String e) =>
+      e.trim().isEmpty || RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(e.trim());
   String? _locationCity;
   String? _locationDetail;
 
@@ -29,6 +36,7 @@ class _GuestCheckoutScreenState extends State<GuestCheckoutScreen> {
   void dispose() {
     _nameFocus.dispose();
     _phoneFocus.dispose();
+    _emailFocus.dispose();
     super.dispose();
   }
 
@@ -161,6 +169,44 @@ class _GuestCheckoutScreenState extends State<GuestCheckoutScreen> {
             ),
             const SizedBox(height: 20),
 
+            // ── Email (optional) — shown on every guest order ─────
+            Text('Email (optional)'.tr(context),
+                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textDark)),
+            const SizedBox(height: 4),
+            Text('We will email your coupons and QR codes here.'.tr(context),
+                style: const TextStyle(fontSize: 12, color: AppColors.textMedium)),
+            const SizedBox(height: 8),
+            TextField(
+              focusNode: _emailFocus,
+              keyboardType: TextInputType.emailAddress,
+              textInputAction: TextInputAction.done,
+              onChanged: (v) => setState(() {
+                _email = v;
+                _emailError = _isEmailValid(v) ? null : 'Please enter a valid email address';
+              }),
+              style: const TextStyle(fontSize: 14, color: AppColors.textDark),
+              decoration: InputDecoration(
+                hintText: 'Enter Email'.tr(context),
+                hintStyle: const TextStyle(color: AppColors.textLight, fontSize: 13),
+                errorText: _emailError,
+                filled: true,
+                fillColor: const Color(0xFFF5F5F5),
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                enabledBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
+                focusedBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: AppColors.primary, width: 1.5)),
+                errorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Colors.red, width: 1.5)),
+                focusedErrorBorder: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    borderSide: const BorderSide(color: Colors.red, width: 1.5)),
+              ),
+            ),
+            const SizedBox(height: 20),
+
             // ── Location — only for product orders ────────────────
             if (widget.hasProducts && _locationCity == null)
               GestureDetector(
@@ -238,6 +284,12 @@ class _GuestCheckoutScreenState extends State<GuestCheckoutScreen> {
                     );
                     return;
                   }
+                  if (!_isEmailValid(_email)) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('Please enter a valid email address'), backgroundColor: Colors.red),
+                    );
+                    return;
+                  }
                   if (widget.hasProducts && _locationDetail == null) {
                     ScaffoldMessenger.of(context).showSnackBar(
                       SnackBar(content: Text('Please set your delivery location'.tr(context)), backgroundColor: Colors.red),
@@ -248,6 +300,7 @@ class _GuestCheckoutScreenState extends State<GuestCheckoutScreen> {
                     widget.onSaved!({
                       'name': _name.trim(),
                       'phone': _phone.replaceAll(RegExp(r'\D'), ''),
+                      'email': _email.trim().isEmpty ? null : _email.trim(),
                       'address': widget.hasProducts ? _locationDetail : 'Kuwait',
                     });
                   }

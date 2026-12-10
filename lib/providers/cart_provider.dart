@@ -36,7 +36,7 @@ class CartProvider extends ChangeNotifier {
     // [item] comes straight from the API, so it carries the freshest stock.
     final max = maxQtyForStock(item.qrCodeAvailable);
     if (max <= 0) return; // sold out — nothing left to add
-    final idx = _coupons.indexWhere((c) => c.id == item.id);
+    final idx = _coupons.indexWhere((c) => c.key == item.key);
     if (idx >= 0) {
       _coupons[idx].quantity =
           (_coupons[idx].quantity + item.quantity).clamp(1, max);
@@ -47,17 +47,18 @@ class CartProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  void removeCoupon(String id) {
-    _coupons.removeWhere((c) => c.id == id);
+  /// [key] is [CartCouponItem.key] (coupon id, plus the option id if any).
+  void removeCoupon(String key) {
+    _coupons.removeWhere((c) => c.key == key);
     notifyListeners();
   }
 
-  void updateCouponQty(String id, int qty) {
-    if (qty <= 0) { removeCoupon(id); return; }
-    final idx = _coupons.indexWhere((c) => c.id == id);
+  void updateCouponQty(String key, int qty) {
+    if (qty <= 0) { removeCoupon(key); return; }
+    final idx = _coupons.indexWhere((c) => c.key == key);
     if (idx >= 0) {
       final max = maxQtyForStock(_coupons[idx].qrCodeAvailable);
-      if (max <= 0) { removeCoupon(id); return; }
+      if (max <= 0) { removeCoupon(key); return; }
       _coupons[idx].quantity = qty.clamp(1, max);
       notifyListeners();
     }

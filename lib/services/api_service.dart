@@ -168,10 +168,11 @@ class ApiService {
   static Future<Map<String, dynamic>> getProduct(int id) async => _request('GET', '/products/$id');
 
   // ── Coupons ───────────────────────────────────────────────────────────────
-  static Future<Map<String, dynamic>> getCoupons({int page = 1, int limit = 20, String? vendorId, bool? featured}) async {
+  static Future<Map<String, dynamic>> getCoupons({int page = 1, int limit = 20, String? vendorId, bool? featured, bool? recentlyAdded}) async {
     var path = '/coupons?page=$page&limit=$limit&status=active';
     if (vendorId != null) path += '&vendor_id=$vendorId';
     if (featured == true) path += '&featured=true';
+    if (recentlyAdded == true) path += '&recently_added=true';
     return _request('GET', path);
   }
 
@@ -209,6 +210,7 @@ class ApiService {
     String deliveryMethod = 'address',
     String? name,
     String? phone,
+    String? email,
     String? address,
     String? discountCode,
   }) async {
@@ -218,6 +220,7 @@ class ApiService {
       'delivery_method': deliveryMethod,
       if (name != null) 'name': name,
       if (phone != null) 'phone': phone,
+      if (email != null && email.isNotEmpty) 'email': email,
       if (address != null) 'address': address,
       if (discountCode != null) 'discount_code': discountCode,
     });
@@ -341,6 +344,27 @@ class ApiService {
         'method': method,
         if (tokenId != null) 'token_id': tokenId,
       });
+
+  // Fire-and-forget payment-page diagnostics (where customers drop off / what
+  // errors the payment page hits). Never throws and never blocks payment.
+  static void logPaymentEvent({
+    required dynamic orderId,
+    required String orderType,
+    required String event,
+    String? host,
+    String? detail,
+  }) {
+    try {
+      _request('POST', '/payments/client-log', body: {
+        'order_id': '$orderId',
+        'order_type': orderType,
+        'event': event,
+        if (host != null) 'host': host,
+        if (detail != null) 'detail': detail,
+        'platform': Platform.isIOS ? 'ios' : 'android',
+      }).catchError((_) => <String, dynamic>{});
+    } catch (_) {}
+  }
 
   // Polls the final payment_status for an order after the payment WebView closes.
   static Future<Map<String, dynamic>> getPaymentStatus({

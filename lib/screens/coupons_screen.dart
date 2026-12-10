@@ -210,6 +210,11 @@ class _CouponCard extends StatelessWidget {
         MaterialPageRoute(builder: (_) => CouponDetailScreen(coupon: item)),
       ),
       onAddToCart: () {
+        // Coupons with options need the customer to pick one first.
+        if (item.hasVariants) {
+          Navigator.push(context, MaterialPageRoute(builder: (_) => CouponDetailScreen(coupon: item)));
+          return;
+        }
         context.read<CartProvider>().addCoupon(item.toCartItem(quantity: 1));
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(
           content: Text('${item.title} ${'added to cart!'.tr(context)}'),

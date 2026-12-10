@@ -41,6 +41,7 @@ class _HomeScreenState extends State<HomeScreen> {
   List<AppBanner> _banners = [];
   List<ProductCategory> _categories = [];
   List<CouponProduct> _featuredCoupons = [];
+  List<CouponProduct> _recentCoupons = [];
   List<Product> _featuredProducts = [];
   List<Product> _newArrivals = [];
   List<Product> _weeklyOffers = [];
@@ -74,6 +75,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ApiService.getProducts(featured: true, limit: 6),
         ApiService.getProducts(isNewArrival: true, limit: 6, sortBy: 'created_at'),
         ApiService.getProducts(isWeeklyOffer: true, limit: 6),
+        ApiService.getCoupons(limit: _seeAllLimit, recentlyAdded: true),
       ]);
 
       if (mounted) {
@@ -93,6 +95,8 @@ class _HomeScreenState extends State<HomeScreen> {
           final data5 = results[5]['data'];
           final prodRows2 = data5 is Map ? (data5['rows'] as List? ?? []) : (data5 as List? ?? []);
           _weeklyOffers = prodRows2.map((j) => Product.fromJson(j as Map<String, dynamic>)).toList();
+          _recentCoupons = _rows(results[6])
+              .map((j) => CouponProduct.fromJson(j as Map<String, dynamic>)).toList();
           _loading = false;
         });
       }
@@ -212,6 +216,22 @@ class _HomeScreenState extends State<HomeScreen> {
                                 _allCoupons(context))),
                             const SizedBox(height: 10),
                             _CouponsList(coupons: _featuredCoupons),
+                            const SizedBox(height: 20),
+                          ],
+
+                          // ── Recently Added Coupons (flag set by super admin) ──
+                          if (_recentCoupons.isNotEmpty) ...[
+                            _sectionTitle(context, 'Recently Added', () => _seeAll(
+                                context, 'Recently Added',
+                                _recentCoupons.map((c) => couponCard(context, c)).toList(),
+                                () async {
+                                  final res = await ApiService.getCoupons(limit: _seeAllLimit, recentlyAdded: true);
+                                  return _rows(res)
+                                      .map((j) => couponCard(context, CouponProduct.fromJson(j as Map<String, dynamic>)))
+                                      .toList();
+                                })),
+                            const SizedBox(height: 10),
+                            _CouponsList(coupons: _recentCoupons),
                             const SizedBox(height: 20),
                           ],
 
@@ -380,20 +400,6 @@ class _BannerWidget extends StatelessWidget {
             ),
           ),
         ),
-        const SizedBox(height: 10),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: List.generate(banners.length, (i) => AnimatedContainer(
-            duration: const Duration(milliseconds: 300),
-            margin: const EdgeInsets.symmetric(horizontal: 4),
-            width: page == i ? 10 : 8,
-            height: page == i ? 10 : 8,
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              color: page == i ? AppColors.primary : const Color(0xFFDDDDDD),
-            ),
-          )),
-        ),
       ],
     ),
   );
@@ -419,7 +425,16 @@ class _CategoriesRow extends StatelessWidget {
           onTap: () => onCategoryTap?.call(cat.id),
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFFFFE9E3),
+              // Glass chip: soft tinted gradient, light edge, gentle shadow.
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [Colors.white.withOpacity(0.95), const Color(0xFFFFE9E3).withOpacity(0.85)],
+              ),
+              border: Border.all(color: Colors.white.withOpacity(0.9), width: 1.2),
+              boxShadow: [
+                BoxShadow(color: AppColors.primary.withOpacity(0.12), blurRadius: 10, offset: const Offset(0, 4)),
+              ],
               borderRadius: BorderRadius.circular(28),
             ),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
@@ -488,6 +503,11 @@ Widget couponCard(BuildContext context, CouponProduct item) {
       builder: (_) => CouponDetailScreen(coupon: item),
     )),
     onAddToCart: () {
+      // Coupons with options need the customer to pick one first.
+      if (item.hasVariants) {
+        Navigator.push(context, MaterialPageRoute(builder: (_) => CouponDetailScreen(coupon: item)));
+        return;
+      }
       context.read<CartProvider>().addCoupon(item.toCartItem(quantity: 1));
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(
         content: Text('${item.title} ${'added to cart!'.tr(context)}'),

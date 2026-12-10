@@ -24,16 +24,35 @@ class WavyAppBar extends StatelessWidget implements PreferredSizeWidget {
       clipper: _WavyClipper(),
       child: Container(
         height: 80 + MediaQuery.of(context).padding.top,
-        color: AppColors.primary,
+        // Glass-like red: soft vertical gradient with a bright sheen on top.
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color.alphaBlend(Colors.white.withOpacity(0.18), AppColors.primary),
+              AppColors.primary,
+            ],
+          ),
+        ),
         child: SafeArea(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Row(
               children: [
                 if (showBack)
-                  IconButton(
-                    icon: const Icon(Icons.chevron_left, color: Colors.white, size: 28),
-                    onPressed: () => Navigator.pop(context),
+                  GestureDetector(
+                    onTap: () => Navigator.pop(context),
+                    child: Container(
+                      width: 38, height: 38,
+                      margin: const EdgeInsets.symmetric(horizontal: 8),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withOpacity(0.22),
+                        border: Border.all(color: Colors.white.withOpacity(0.55), width: 1),
+                      ),
+                      child: const Icon(Icons.chevron_left, color: Colors.white, size: 26),
+                    ),
                   ),
                 if (!showBack) const SizedBox(width: 16),
                 Expanded(

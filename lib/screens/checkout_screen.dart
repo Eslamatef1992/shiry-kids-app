@@ -47,6 +47,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String _delivery = 'address'; // 'address' | 'store'
   String _payment = 'knet';    // 'knet' | 'cod'
   bool _paying = false;
+  // True when the bank returned but the server hasn't confirmed the charge yet.
+  bool _paymentStillProcessing = false;
 
   String? _address;
   String? _name;
@@ -199,7 +201,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
     setState(() => _paying = true);
     try {
       final items = [
-        ...widget.coupons.map((c) => {'id': c.id, 'type': 'coupon', 'qty': c.quantity}),
+        ...widget.coupons.map((c) => {
+          'id': c.id,
+          'type': 'coupon',
+          'qty': c.quantity,
+          if (c.variantId != null) 'variant_id': c.variantId,
+        }),
         ...widget.products.map((p) => {'id': p.product.id, 'type': 'product', 'qty': p.quantity}),
       ];
 
@@ -221,6 +228,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           deliveryMethod: _delivery,
           name: widget.guestName,
           phone: widget.guestPhone,
+          email: widget.guestEmail,
           address: _address,
           discountCode: _discountCode,
         );
@@ -245,7 +253,13 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
           if (!mounted) return;
           if (!paid) {
             Navigator.push(context, MaterialPageRoute(
-              builder: (_) => PaymentFailedScreen(message: null),
+              builder: (_) => PaymentFailedScreen(
+                message: _paymentStillProcessing
+                    ? 'We are still confirming your payment with the bank. '
+                      'Please do NOT pay again — check My Coupons in a few minutes. '
+                      'If the payment did not go through, any amount held by your bank is released automatically.'
+                    : null,
+              ),
             ));
             return;
           }
@@ -310,6 +324,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   // bank-authentication page in a WebView. Returns true only once the
   // order's payment_status is confirmed as 'paid'.
   Future<bool> _payWithTapKnet({required dynamic orderId, required String orderType}) async {
+    _paymentStillProcessing = false;
     try {
       final chargeRes = await ApiService.createTapCharge(
         orderId: orderId,
@@ -327,16 +342,37 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
       }
 
       if (!mounted) return false;
-      await Navigator.push(context, MaterialPageRoute(
+      final returned = await Navigator.push<bool>(context, MaterialPageRoute(
         builder: (_) => PaymentWebviewScreen(
           url: redirectUrl,
           returnUrlPrefix: '${ApiService.baseUrl}/payments/tap/return',
+          orderId: orderId,
+          orderType: orderType,
         ),
       ));
 
       if (!mounted) return false;
-      final statusRes = await ApiService.getPaymentStatus(orderId: orderId, orderType: orderType);
-      return statusRes['data']?['payment_status'] == 'paid';
+
+      // The payment page closes as soon as the bank redirects back, which is
+      // often BEFORE the server has confirmed the charge with Tap. Keep
+      // checking while the status is still "pending" so a successful payment
+      // is never reported as failed (that caused customers to pay twice).
+      // If the user closed the page manually, check once only.
+      final maxChecks = returned == true ? 15 : 1;
+      for (var i = 0; i < maxChecks; i++) {
+        final statusRes = await ApiService.getPaymentStatus(orderId: orderId, orderType: orderType);
+        final s = statusRes['data']?['payment_status'];
+        if (s == 'paid') return true;
+        if (s == 'failed' || s == 'refunded') return false;
+        if (i < maxChecks - 1) {
+          await Future.delayed(const Duration(seconds: 2));
+          if (!mounted) return false;
+        }
+      }
+      if (returned == true) {
+        _paymentStillProcessing = true;
+      }
+      return false;
     } catch (_) {
       return false;
     }
@@ -686,7 +722,7 @@ class _CheckoutCouponCard extends StatelessWidget {
       const SizedBox(width: 12),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(item.title,
+          Text(item.variantName != null ? '${item.title} - ${item.variantName}' : item.title,
               maxLines: 2, overflow: TextOverflow.ellipsis,
               style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textDark)),
           Row(children: [

@@ -116,8 +116,8 @@ class _CartScreenState extends State<CartScreen> {
               padding: const EdgeInsets.only(bottom: 12),
               child: _CouponCartCard(
                 item: e.value,
-                onDelete: () => cart.removeCoupon(e.value.id),
-                onQty: (q) => cart.updateCouponQty(e.value.id, q),
+                onDelete: () => cart.removeCoupon(e.value.key),
+                onQty: (q) => cart.updateCouponQty(e.value.key, q),
               ),
             )),
 
@@ -227,7 +227,7 @@ class _CouponCartCard extends StatelessWidget {
                     // name
                     Padding(
                       padding: const EdgeInsets.fromLTRB(22, 30, 10, 5),
-                      child: Text(item.title,
+                      child: Text(item.variantName != null ? '${item.title} - ${item.variantName}' : item.title,
                           maxLines: 2, overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
                               fontSize: 12, fontWeight: FontWeight.w600,

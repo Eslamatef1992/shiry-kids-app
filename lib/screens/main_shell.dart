@@ -9,6 +9,7 @@ import 'coupons_screen.dart';
 import 'cart_screen.dart';
 import 'profile_screen.dart';
 import '../widgets/ad_popup.dart';
+import '../widgets/glass.dart';
 import '../l10n/app_strings.dart';
 
 class MainShell extends StatefulWidget {
@@ -88,90 +89,95 @@ class _MainShellState extends State<MainShell> with TickerProviderStateMixin {
         : List.generate(_items.length, (i) => i);
     return Scaffold(
       body: IndexedStack(index: _selectedIndex, children: _screens),
-      bottomNavigationBar: Container(
-        decoration: const BoxDecoration(
-          color: AppColors.white,
-          boxShadow: [BoxShadow(color: Colors.black12, blurRadius: 8, offset: Offset(0, -2))],
-        ),
-        child: SafeArea(
-          top: false,
-          child: SizedBox(
-            height: 78,
-            child: Directionality(
-              textDirection: TextDirection.ltr,
-              child: Row(
-                children: order.map((i) {
-                  final item = _items[i];
-                  final isActive = _selectedIndex == i;
-                  final color = isActive ? AppColors.primary :
-                   AppColors.textMedium;
+      // Floating liquid-glass tab bar.
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(14, 6, 14, 8),
+          child: GlassContainer(
+            borderRadius: 32,
+            blur: 22,
+            opacity: 0.72,
+            child: SizedBox(
+              height: 70,
+              child: Directionality(
+                textDirection: TextDirection.ltr,
+                child: Row(
+                  children: order.map((i) {
+                    final item = _items[i];
+                    final isActive = _selectedIndex == i;
+                    final color = isActive ? AppColors.primary : AppColors.textMedium;
 
-                  return Expanded(
-                    child: GestureDetector(
-                      onTap: () => _onTap(i),
-                      behavior: HitTestBehavior.opaque,
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          ScaleTransition(
-                            scale: _bounceAnim[i],
-                            child: Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                SvgPicture.asset(
-                                  item.asset,
-                                  width: 35, height: 35,
-                                  colorFilter: ColorFilter.mode(
-                                      color, BlendMode.srcIn),
-                                ),
-                                if (item.showBadge && cartCount > 0)
-                                  Positioned(
-                                    top: 1, right: -2,
-                                    child: Container(
-                                      width: 18, height: 18,
-                                      decoration: const BoxDecoration(
-                                        color: AppColors.primary,
-                                        shape: BoxShape.circle,
-                                      ),
-                                      child: Center(
-                                        child: Text(
-                                          '$cartCount',
-                                          style: const TextStyle(
-                                              color: Colors.white, fontSize: 10,
-                                              fontWeight: FontWeight.w700),
+                    return Expanded(
+                      child: GestureDetector(
+                        onTap: () => _onTap(i),
+                        behavior: HitTestBehavior.opaque,
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 260),
+                          curve: Curves.easeOut,
+                          margin: const EdgeInsets.symmetric(horizontal: 3, vertical: 6),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(24),
+                            // Selected tab sits in its own pill of lighter glass.
+                            color: isActive ? AppColors.primary.withOpacity(0.12) : Colors.transparent,
+                            border: Border.all(
+                              color: isActive ? Colors.white.withOpacity(0.9) : Colors.transparent,
+                              width: 1.2,
+                            ),
+                          ),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              ScaleTransition(
+                                scale: _bounceAnim[i],
+                                child: Stack(
+                                  clipBehavior: Clip.none,
+                                  children: [
+                                    SvgPicture.asset(
+                                      item.asset,
+                                      width: 30, height: 30,
+                                      colorFilter: ColorFilter.mode(color, BlendMode.srcIn),
+                                    ),
+                                    if (item.showBadge && cartCount > 0)
+                                      Positioned(
+                                        top: 0, right: -4,
+                                        child: Container(
+                                          width: 18, height: 18,
+                                          decoration: const BoxDecoration(
+                                            color: AppColors.primary,
+                                            shape: BoxShape.circle,
+                                          ),
+                                          child: Center(
+                                            child: Text(
+                                              '$cartCount',
+                                              style: const TextStyle(
+                                                  color: Colors.white, fontSize: 10,
+                                                  fontWeight: FontWeight.w700),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                              ],
-                            ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                item.label.tr(context),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: isActive ? FontWeight.w800 : FontWeight.w600,
+                                  color: color,
+                                ),
+                              ),
+                            ],
                           ),
-                          const SizedBox(height: 0),
-                          AnimatedContainer(
-                            duration: const Duration(milliseconds: 250),
-                            curve: Curves.easeOut,
-                            width: isActive ? 20 : 0,
-                            height: 2,
-                            decoration: BoxDecoration(
-                              color: AppColors.primary,
-                              borderRadius: BorderRadius.circular(2),
-                            ),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            item.label.tr(context),
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: isActive ? FontWeight.w800 :
-                              FontWeight.w600,
-                              color: color,
-                            ),
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
-                  );
-                }).toList(),
+                    );
+                  }).toList(),
+                ),
               ),
             ),
           ),
